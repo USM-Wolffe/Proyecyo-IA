@@ -1,0 +1,30 @@
+# Archivos compilados
+*.o
+*.exe
+*.out
+PSP-UAV
+PSP-UAV.exe
+
+# Directorios de build
+build/
+bin/
+
+# Archivos del sistema
+.DS_Store
+Thumbs.db
+
+# Archivos temporales
+*.swp
+*.swo
+*~
+
+# Archivos de IDE
+.vscode/
+.idea/
+*.user
+*.suo
+
+# Archivos de backup
+*.bak
+*.tmp
+
