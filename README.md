@@ -61,7 +61,8 @@ El origen `(0,0)` se ubica en la esquina superior izquierda.
 - Obstáculos sobrevolados.
 - Movimientos no adyacentes (distancia de Chebyshev > 1).
 - Colisiones entre drones en el mismo tick.
-- Despegue desde una celda distinta a su base.
+
+**Nota:** Las bases tienen urgencia 0 por estándar. Los drones no necesariamente parten de las bases.
 
 Se minimiza la suma `urgencia acumulada + penalizaciones`.
 
@@ -69,21 +70,34 @@ Se minimiza la suma `urgencia acumulada + penalizaciones`.
 
 `BuildRandomInitialSolution(inst, max_drones, T, seed)`:
 
-1. Activa `min(max_drones, N_BASES)` drones y fija el tick 0 en la base correspondiente.
-2. Para cada tick posterior selecciona aleatoriamente una celda válida del vecindario (8 direcciones + permanecer), evitando salir de la grilla o pisar obstáculos.
-3. La semilla se genera a partir de la hora (`main.cpp`) para obtener rutas distintas en cada ejecución. Si se requiere reproducibilidad, basta con fijar la semilla manualmente.
+1. Activa exactamente `max_drones` drones (múltiples drones pueden compartir la misma base).
+2. Cada dron parte de una celda válida aleatoria (no necesariamente su base asignada).
+3. Para cada tick posterior selecciona aleatoriamente una celda válida del vecindario (8 direcciones + permanecer), evitando salir de la grilla o pisar obstáculos.
+4. La semilla se genera a partir de la hora (`main.cpp`) para obtener rutas distintas en cada ejecución. Si se requiere reproducibilidad, basta con fijar la semilla manualmente.
 
 La metaheurística parte de rutas aleatorias factibles (o cercanas a la factibilidad) tal como solicita el enunciado, sin introducir heurísticas extra.
 
 ## Hill Climbing (Mejor Mejora)
 
-`HillClimbingBestImprovement(inst, initial, K)` realiza:
+`HillClimbingBestImprovement(inst, initial, K)` explora el vecindario completo usando **cuatro movimientos de metaheurística**:
 
-1. Para cada iteración y para cada tick de cada dron, prueba mover la posición a todos los vecinos válidos.
-2. Tras el cambio en el tick `t`, ajusta el resto de la ruta siguiendo de manera determinista la trayectoria original (pasos de una celda por tick) para mantener adyacencia.
-3. Evalúa cada vecino y adopta el que más reduce la función objetivo (best improvement). Si en una iteración no hay mejora, el algoritmo termina.
+### Movimientos implementados:
 
-No se aplican heurísticas adicionales ni reinicios aleatorios: se busca mantener la implementación simple y alineada con la consigna de “HC + mejor mejora”.
+1. **Cambio de posición básico**: Modifica la posición de un dron en un tick específico, ajustando el sufijo de la ruta para mantener adyacencia.
+
+2. **Intercambio de segmentos entre drones** (Swap Segment): Intercambia un bloque continuo de ticks entre dos drones diferentes, reconstruyendo las transiciones para mantener adyacencia en los puntos de corte.
+
+3. **Inserción de visita urgente** (Insert Urgent Visit): Fuerza que un dron visite una celda con alta urgencia en un tick específico, reconstruyendo la ruta completa para llegar y continuar manteniendo adyacencia.
+
+4. **Reversión de segmento** (Reverse Segment): Invierte el orden de un segmento de la ruta de un dron, útil para explorar patrones de ida y vuelta.
+
+### Proceso:
+
+- En cada iteración, explora **todos los vecinos** generados por los cuatro movimientos.
+- Evalúa cada vecino y adopta el que más reduce la función objetivo (best improvement).
+- Si en una iteración no hay mejora, el algoritmo termina (óptimo local alcanzado).
+
+Todos los movimientos garantizan que las rutas mantengan adyacencia (distancia de Chebyshev ≤ 1 entre ticks consecutivos).
 
 ## Resultados de referencia
 

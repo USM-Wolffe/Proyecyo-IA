@@ -5,17 +5,15 @@
  
  #include "instance.h"
  
- struct PenaltyWeights {
-   double obstacle = 1'000'000.0;
-   double collision = 1'000'000.0;
-   double illegal_move = 500'000.0;
-   double base_mismatch = 500'000.0;
- };
+struct PenaltyWeights {
+  double obstacle = 1'000'000.0;
+  double collision = 1'000'000.0;
+  double illegal_move = 500'000.0;
+};
  
- struct TickState {
-   Coord coord{};
-   double urgency_before{0.0};
- };
+struct TickState {
+  Coord coord{};
+};
  
  struct DroneRoute {
    int drone_id{0};
@@ -35,9 +33,8 @@
    std::vector<DroneRoute> drones;
   PenaltyWeights penalties{};
  
-   void Initialise(const Instance &inst, int max_drones, int horizon_T);
-   Evaluation Evaluate() const;
-   bool IsFeasible() const;
+  void Initialise(const Instance &inst, int max_drones, int horizon_T);
+  Evaluation Evaluate() const;
   std::string Summary(const Evaluation &evaluation) const;
  };
  

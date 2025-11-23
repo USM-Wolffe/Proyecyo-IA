@@ -129,6 +129,9 @@ Instance LoadInstanceFromFile(const string &path) {
      }
      inst.bases.push_back(base);
      inst.grid[base.coord.row][base.coord.col].type = CellType::kBase;
+     // Las bases tienen urgencia 0 por estándar
+     inst.grid[base.coord.row][base.coord.col].initial_urgency = 0.0;
+     inst.urgency_map.erase(base.coord);  // Asegurar que no esté en el mapa de urgencias
    }
  
    return inst;

@@ -28,3 +28,13 @@ Thumbs.db
 *.bak
 *.tmp
 
+# Archivos de prueba y salida
+test_output*.txt
+demo_output.txt
+*.txt
+!data/*.txt
+
+# Python cache
+__pycache__/
+*.pyc
+
