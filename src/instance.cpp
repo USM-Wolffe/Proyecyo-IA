@@ -133,6 +133,25 @@ Instance LoadInstanceFromFile(const string &path) {
      inst.grid[base.coord.row][base.coord.col].initial_urgency = 0.0;
      inst.urgency_map.erase(base.coord);  // Asegurar que no esté en el mapa de urgencias
    }
- 
+
+   // Inicializar urgencia para todas las celdas (excepto obstáculos y bases)
+   // Si una celda no tiene peso especificado, se le asigna un peso mínimo de 1.0
+   for (int r = 0; r < inst.rows; ++r) {
+     for (int c = 0; c < inst.cols; ++c) {
+       Coord cell{r, c};
+       if (inst.grid[r][c].type == CellType::kObstacle) {
+         continue;  // Los obstáculos no tienen urgencia
+       }
+       if (inst.grid[r][c].type == CellType::kBase) {
+         continue;  // Las bases ya están manejadas
+       }
+       // Si la celda no tiene urgencia especificada, asignar peso mínimo de 1.0
+       if (inst.urgency_map.find(cell) == inst.urgency_map.end()) {
+         inst.urgency_map[cell] = 1.0;
+         inst.grid[r][c].initial_urgency = 1.0;
+       }
+     }
+   }
+
    return inst;
  }

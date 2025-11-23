@@ -238,8 +238,16 @@ Evaluation Solution::Evaluate() const {
         eval.penalty_component += penalties.illegal_move;
       }
 
-      // Nota: Los drones no necesariamente parten de las bases según especificación
-      // Se eliminó la validación base_mismatch
+      // Validar que los drones partan de sus bases asignadas
+      if (t == 0) {
+        if (route.base_id >= 0 &&
+            route.base_id < static_cast<int>(inst.bases.size())) {
+          const BaseInfo &base = inst.bases[route.base_id];
+          if (!(state.coord == base.coord)) {
+            eval.penalty_component += penalties.base_mismatch;
+          }
+        }
+      }
 
       if (++occupancy_tick[state.coord] > 1) {
         eval.penalty_component += penalties.collision;
@@ -277,8 +285,14 @@ bool Solution::IsFeasible() const {
     if (route.timeline.size() != static_cast<size_t>(horizon_T + 1)) {
       return false;
     }
-    // Nota: Los drones no necesariamente parten de las bases según especificación
-    // Se eliminó la validación de inicio en base
+    // Validar que el dron parte de su base asignada
+    if (route.base_id >= 0 &&
+        route.base_id < static_cast<int>(inst.bases.size())) {
+      const BaseInfo &base = inst.bases[route.base_id];
+      if (!(route.timeline[0].coord == base.coord)) {
+        return false;
+      }
+    }
     for (int t = 0; t < horizon_T; ++t) {
       const Coord &cur = route.timeline[t].coord;
       const Coord &nxt = route.timeline[t + 1].coord;
@@ -324,24 +338,22 @@ Solution BuildRandomInitialSolution(const Instance &inst, int max_drones,
 
   mt19937 rng(seed);
 
-  // Generar lista de celdas válidas para inicio (no obstáculos)
-  vector<Coord> valid_start_cells;
-  for (int r = 0; r < inst.rows; ++r) {
-    for (int c = 0; c < inst.cols; ++c) {
-      if (inst.grid[r][c].type != CellType::kObstacle) {
-        valid_start_cells.push_back({r, c});
-      }
-    }
-  }
-
-  if (valid_start_cells.empty()) return sol;
-
-  uniform_int_distribution<size_t> start_dist(0, valid_start_cells.size() - 1);
-
   for (auto &route : sol.drones) {
     if (!route.active) continue;
-    // Partir de una celda válida aleatoria (no necesariamente la base)
-    route.timeline[0].coord = valid_start_cells[start_dist(rng)];
+    
+    // Los drones deben partir de su base asignada
+    // Múltiples drones pueden compartir la misma base
+    if (route.base_id >= 0 && route.base_id < static_cast<int>(inst.bases.size())) {
+      const BaseInfo &base = inst.bases[route.base_id];
+      route.timeline[0].coord = base.coord;
+    } else {
+      // Fallback: si no hay base válida, usar la primera base disponible
+      if (!inst.bases.empty()) {
+        route.timeline[0].coord = inst.bases[0].coord;
+      }
+    }
+    
+    // Generar ruta aleatoria desde la base
     for (int t = 1; t <= horizon_T; ++t) {
       const Coord &prev = route.timeline[t - 1].coord;
       auto moves = GetValidMoves(inst, prev);

@@ -36,3 +36,17 @@ demo_*.txt
 *_visualization.txt
 *.svg
 
+# Directorio de experimentos
+experiments/
+
+# Documentación temporal
+docs/
+
+# Scripts de prueba
+test_*.py
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+

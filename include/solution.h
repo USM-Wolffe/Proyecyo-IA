@@ -35,11 +35,11 @@
    std::vector<DroneRoute> drones;
   PenaltyWeights penalties{};
  
-   void Initialise(const Instance &inst, int max_drones, int horizon_T);
-   Evaluation Evaluate() const;
-   bool IsFeasible() const;
+  void Initialise(const Instance &inst, int max_drones, int horizon_T);
+  Evaluation Evaluate() const;
+  bool IsFeasible() const;
   std::string Summary(const Evaluation &evaluation) const;
- };
+};
  
  Solution BuildRandomInitialSolution(const Instance &inst, int max_drones,
                                     int horizon_T, unsigned seed);

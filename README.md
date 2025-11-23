@@ -61,8 +61,9 @@ El origen `(0,0)` se ubica en la esquina superior izquierda.
 - Obstáculos sobrevolados.
 - Movimientos no adyacentes (distancia de Chebyshev > 1).
 - Colisiones entre drones en el mismo tick.
+- Drones que no parten de su base asignada.
 
-**Nota:** Las bases tienen urgencia 0 por estándar. Los drones no necesariamente parten de las bases.
+**Nota:** Las bases tienen urgencia 0 por estándar. Los drones siempre parten de sus bases asignadas, y múltiples drones pueden despegar de la misma base.
 
 Se minimiza la suma `urgencia acumulada + penalizaciones`.
 
@@ -71,9 +72,11 @@ Se minimiza la suma `urgencia acumulada + penalizaciones`.
 `BuildRandomInitialSolution(inst, max_drones, T, seed)`:
 
 1. Activa exactamente `max_drones` drones (múltiples drones pueden compartir la misma base).
-2. Cada dron parte de una celda válida aleatoria (no necesariamente su base asignada).
+2. Cada dron parte de su base asignada (asignación circular: `base_id = drone_id % N_BASES`).
 3. Para cada tick posterior selecciona aleatoriamente una celda válida del vecindario (8 direcciones + permanecer), evitando salir de la grilla o pisar obstáculos.
 4. La semilla se genera a partir de la hora (`main.cpp`) para obtener rutas distintas en cada ejecución. Si se requiere reproducibilidad, basta con fijar la semilla manualmente.
+
+**Nota:** Los drones siempre parten de sus bases asignadas, pero múltiples drones pueden despegar de la misma base.
 
 La metaheurística parte de rutas aleatorias factibles (o cercanas a la factibilidad) tal como solicita el enunciado, sin introducir heurísticas extra.
 
@@ -122,4 +125,65 @@ Tiempo: ~0.2 s
 ```
 
 Las rutas listan la secuencia completa de coordenadas para cada dron, partiendo desde su base.
+
+## Visualización
+
+El proyecto incluye scripts en Python para visualizar y animar las soluciones.
+
+### Instalación de dependencias
+
+```bash
+pip install -r requirements.txt
+```
+
+### Uso
+
+#### Opción 1: Ejecutar y visualizar automáticamente
+
+```bash
+python run_and_visualize.py data/sample_instance.txt 3 500 50
+```
+
+Para animar:
+```bash
+python run_and_visualize.py data/sample_instance.txt 3 500 50 --animate
+```
+
+Para guardar animación como GIF:
+```bash
+python run_and_visualize.py data/sample_instance.txt 3 500 50 --animate --save animation.gif
+```
+
+#### Opción 2: Ejecutar manualmente y visualizar después
+
+1. Ejecutar el programa y guardar la salida:
+```bash
+./PSP-UAV data/sample_instance.txt 3 500 50 > output.txt
+```
+
+2. Visualizar:
+```bash
+# Visualización estática
+python visualize.py data/sample_instance.txt output.txt
+
+# Animación
+python visualize.py data/sample_instance.txt output.txt --animate
+
+# Guardar animación
+python visualize.py data/sample_instance.txt output.txt --animate --save animation.gif
+
+# Visualización en tick específico
+python visualize.py data/sample_instance.txt output.txt --tick 25
+```
+
+### Características de la visualización
+
+- **Grilla**: Muestra la grilla completa con coordenadas (0,0) en esquina superior izquierda
+- **Obstáculos**: Celdas negras
+- **Bases**: Celdas azules claras marcadas con "B0", "B1", etc.
+- **Urgencias**: Celdas rojas con intensidad proporcional al peso, mostrando el valor numérico
+- **Drones**: Círculos de colores con ID, mostrando posición actual y trayectoria completa
+- **Animación**: Muestra la evolución temporal de las rutas de los drones
+
+La visualización ayuda a entender cómo los drones exploran el espacio, visitan celdas urgentes y evitan obstáculos.
 
