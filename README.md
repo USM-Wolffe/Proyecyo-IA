@@ -79,22 +79,33 @@ La metaheurística parte de rutas aleatorias factibles (o cercanas a la factibil
 
 ## Hill Climbing (Mejor Mejora)
 
-`HillClimbingBestImprovement(inst, initial, K)` explora el vecindario completo usando **cuatro movimientos de metaheurística**:
+`HillClimbingBestImprovement(inst, initial, K)` implementa una búsqueda local con **mejor mejora** que explora múltiples tipos de movimientos para generar vecinos:
 
 ### Movimientos implementados:
 
-1. **Cambio de posición básico**: Modifica la posición de un dron en un tick específico, ajustando el sufijo de la ruta para mantener adyacencia.
+1. **Cambio de posición en un tick** (movimiento base):
+   - Modifica la posición de un dron en un tick específico a un vecino válido.
+   - Ajusta el sufijo de la ruta para mantener adyacencia.
 
-2. **Intercambio de segmentos entre drones** (Swap Segment): Intercambia un bloque continuo de ticks entre dos drones diferentes, reconstruyendo las transiciones para mantener adyacencia en los puntos de corte.
+2. **Intercambio de segmentos entre drones** (Swap Segment):
+   - Intercambia bloques continuos de ticks entre dos drones diferentes.
+   - Reconstruye las transiciones para mantener adyacencia en los puntos de corte.
+   - Útil para diversificar la cobertura entre drones.
 
-3. **Inserción de visita urgente** (Insert Urgent Visit): Fuerza que un dron visite una celda con alta urgencia en un tick específico, reconstruyendo la ruta completa para llegar y continuar manteniendo adyacencia.
+3. **Reversión de segmento** (Reverse Segment):
+   - Invierte el orden de un segmento de la ruta de un dron.
+   - Permite explorar patrones de ida y vuelta.
+   - Mantiene adyacencia reconstruyendo las conexiones.
 
-4. **Reversión de segmento** (Reverse Segment): Invierte el orden de un segmento de la ruta de un dron, útil para explorar patrones de ida y vuelta.
+4. **Inserción de visita urgente** (Insert Urgent Visit):
+   - Fuerza que un dron visite una celda con alta urgencia en un tick específico.
+   - Reconstruye la ruta para llegar a la celda y continuar desde ahí.
+   - Enfocado en reducir la urgencia acumulada de las celdas más críticas.
 
-### Proceso:
+### Proceso de búsqueda:
 
-- En cada iteración, explora **todos los vecinos** generados por los cuatro movimientos.
-- Evalúa cada vecino y adopta el que más reduce la función objetivo (best improvement).
+- En cada iteración, se evalúan **todos los vecinos** generados por los cuatro tipos de movimientos.
+- Se adopta el vecino que más reduce la función objetivo (best improvement).
 - Si en una iteración no hay mejora, el algoritmo termina (óptimo local alcanzado).
 
 Todos los movimientos garantizan que las rutas mantengan adyacencia (distancia de Chebyshev ≤ 1 entre ticks consecutivos).

@@ -8,6 +8,8 @@
 #include <sstream>
 #include <stdexcept>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 using namespace std;
 
@@ -67,104 +69,120 @@ void AdjustSuffixDeterministic(DroneRoute &route, const Instance &inst,
   }
 }
 
-void RebuildPathBetween(DroneRoute &route, const Instance &inst, int start_tick,
+void RebuildPathSegment(DroneRoute &route, const Instance &inst, int start_tick,
                         int end_tick, const Coord &target) {
-  if (start_tick >= end_tick) return;
+  if (start_tick >= end_tick || start_tick < 0) return;
+  const int horizon = static_cast<int>(route.timeline.size()) - 1;
+  if (end_tick > horizon) end_tick = horizon;
+
   Coord current = route.timeline[start_tick].coord;
   for (int t = start_tick + 1; t <= end_tick; ++t) {
     Coord next = StepTowards(current, target);
     if (!inst.InBounds(next) ||
         inst.grid[next.row][next.col].type == CellType::kObstacle) {
       auto moves = GetValidMoves(inst, current);
-      next = moves.empty() ? current : moves.front();
+      if (!moves.empty()) {
+        next = moves.front();
+      } else {
+        next = current;
+      }
     }
     route.timeline[t].coord = next;
     current = next;
   }
 }
 
-bool SwapSegmentBetweenDrones(Solution &sol, const Instance &inst,
-                               size_t drone1_idx, size_t drone2_idx, int t1,
-                               int t2, int segment_len) {
-  if (drone1_idx >= sol.drones.size() || drone2_idx >= sol.drones.size())
+bool SwapSegmentBetweenDrones(Solution &sol, const Instance &inst, size_t d1_idx,
+                               size_t d2_idx, int t1_start, int t1_end, int t2_start,
+                               int t2_end) {
+  if (d1_idx >= sol.drones.size() || d2_idx >= sol.drones.size() ||
+      d1_idx == d2_idx || !sol.drones[d1_idx].active ||
+      !sol.drones[d2_idx].active) {
     return false;
-  if (drone1_idx == drone2_idx) return false;
-  auto &route1 = sol.drones[drone1_idx];
-  auto &route2 = sol.drones[drone2_idx];
-  if (!route1.active || !route2.active) return false;
+  }
 
-  const int horizon = static_cast<int>(route1.timeline.size()) - 1;
-  if (t1 < 1 || t2 < 1 || t1 + segment_len > horizon || t2 + segment_len > horizon)
+  const int horizon = static_cast<int>(sol.drones[d1_idx].timeline.size()) - 1;
+  if (t1_start < 1 || t1_end > horizon || t1_start >= t1_end ||
+      t2_start < 1 || t2_end > horizon || t2_start >= t2_end) {
     return false;
-
-  // Intercambiar segmentos
-  for (int i = 0; i < segment_len; ++i) {
-    swap(route1.timeline[t1 + i].coord, route2.timeline[t2 + i].coord);
   }
 
-  // Ajustar transiciones para mantener adyacencia
-  if (t1 > 0) {
-    RebuildPathBetween(route1, inst, t1 - 1, t1, route1.timeline[t1].coord);
+  const int len1 = t1_end - t1_start + 1;
+  const int len2 = t2_end - t2_start + 1;
+
+  auto &route1 = sol.drones[d1_idx];
+  auto &route2 = sol.drones[d2_idx];
+
+  vector<Coord> seg1, seg2;
+  for (int t = t1_start; t <= t1_end; ++t) {
+    seg1.push_back(route1.timeline[t].coord);
   }
-  if (t1 + segment_len <= horizon) {
-    RebuildPathBetween(route1, inst, t1 + segment_len - 1, t1 + segment_len,
-                       route1.timeline[t1 + segment_len].coord);
-  }
-  if (t2 > 0) {
-    RebuildPathBetween(route2, inst, t2 - 1, t2, route2.timeline[t2].coord);
-  }
-  if (t2 + segment_len <= horizon) {
-    RebuildPathBetween(route2, inst, t2 + segment_len - 1, t2 + segment_len,
-                       route2.timeline[t2 + segment_len].coord);
+  for (int t = t2_start; t <= t2_end; ++t) {
+    seg2.push_back(route2.timeline[t].coord);
   }
 
-  return true;
-}
+  for (int i = 0; i < len2 && (t1_start + i) <= horizon; ++i) {
+    route1.timeline[t1_start + i].coord = seg2[i];
+  }
+  for (int i = 0; i < len1 && (t2_start + i) <= horizon; ++i) {
+    route2.timeline[t2_start + i].coord = seg1[i];
+  }
 
-bool InsertUrgentVisit(DroneRoute &route, const Instance &inst, int target_tick,
-                       const Coord &urgent_cell) {
-  if (target_tick < 1 || target_tick >= static_cast<int>(route.timeline.size()) - 1)
-    return false;
-  if (!inst.InBounds(urgent_cell) ||
-      inst.grid[urgent_cell.row][urgent_cell.col].type == CellType::kObstacle)
-    return false;
+  if (t1_start > 0) {
+    RebuildPathSegment(route1, inst, t1_start - 1, t1_end + 1,
+                       route1.timeline[t1_end + 1].coord);
+  }
+  if (t2_start > 0) {
+    RebuildPathSegment(route2, inst, t2_start - 1, t2_end + 1,
+                       route2.timeline[t2_end + 1].coord);
+  }
 
-  // Guardar posición original después de target_tick para reconstruir el sufijo
-  const Coord original_after = route.timeline[target_tick + 1].coord;
-
-  // Reconstruir ruta para llegar a la celda urgente en target_tick
-  RebuildPathBetween(route, inst, 0, target_tick, urgent_cell);
-  route.timeline[target_tick].coord = urgent_cell;
-
-  // Ajustar sufijo desde target_tick hacia la posición original
-  RebuildPathBetween(route, inst, target_tick, static_cast<int>(route.timeline.size()) - 1,
-                     original_after);
+  AdjustSuffixDeterministic(route1, inst, route1, t1_end);
+  AdjustSuffixDeterministic(route2, inst, route2, t2_end);
 
   return true;
 }
 
 bool ReverseSegment(DroneRoute &route, const Instance &inst, int start_tick,
                     int end_tick) {
-  if (start_tick < 1 || end_tick < 1 || start_tick >= end_tick)
-    return false;
-  if (end_tick >= static_cast<int>(route.timeline.size())) return false;
+  if (start_tick >= end_tick || start_tick < 1) return false;
+  const int horizon = static_cast<int>(route.timeline.size()) - 1;
+  if (end_tick > horizon) return false;
 
-  // Invertir el segmento
-  int len = end_tick - start_tick + 1;
-  for (int i = 0; i < len / 2; ++i) {
-    swap(route.timeline[start_tick + i].coord,
-         route.timeline[end_tick - i].coord);
+  int left = start_tick;
+  int right = end_tick;
+  while (left < right) {
+    swap(route.timeline[left].coord, route.timeline[right].coord);
+    ++left;
+    --right;
   }
 
-  // Ajustar transiciones para mantener adyacencia
   if (start_tick > 0) {
-    RebuildPathBetween(route, inst, start_tick - 1, start_tick,
+    RebuildPathSegment(route, inst, start_tick - 1, start_tick + 1,
                        route.timeline[start_tick].coord);
   }
-  if (end_tick < static_cast<int>(route.timeline.size()) - 1) {
-    RebuildPathBetween(route, inst, end_tick, end_tick + 1,
-                       route.timeline[end_tick + 1].coord);
+  AdjustSuffixDeterministic(route, inst, route, end_tick);
+
+  return true;
+}
+
+bool InsertUrgentVisit(DroneRoute &route, const Instance &inst, int target_tick,
+                       const Coord &urgent_cell) {
+  if (target_tick < 1) return false;
+  const int horizon = static_cast<int>(route.timeline.size()) - 1;
+  if (target_tick > horizon) return false;
+  if (!inst.InBounds(urgent_cell) ||
+      inst.grid[urgent_cell.row][urgent_cell.col].type == CellType::kObstacle) {
+    return false;
   }
+
+  route.timeline[target_tick].coord = urgent_cell;
+
+  if (target_tick > 0) {
+    RebuildPathSegment(route, inst, target_tick - 1, target_tick + 1,
+                       urgent_cell);
+  }
+  AdjustSuffixDeterministic(route, inst, route, target_tick);
 
   return true;
 }
@@ -248,6 +266,40 @@ Evaluation Solution::Evaluate() const {
   return eval;
 }
 
+bool Solution::IsFeasible() const {
+  if (instance == nullptr) return false;
+  const Instance &inst = *instance;
+  if (drones.empty()) return false;
+
+  const int horizon_T = drones.front().timeline.size() - 1;
+  for (const auto &route : drones) {
+    if (!route.active) continue;
+    if (route.timeline.size() != static_cast<size_t>(horizon_T + 1)) {
+      return false;
+    }
+    // Nota: Los drones no necesariamente parten de las bases según especificación
+    // Se eliminó la validación de inicio en base
+    for (int t = 0; t < horizon_T; ++t) {
+      const Coord &cur = route.timeline[t].coord;
+      const Coord &nxt = route.timeline[t + 1].coord;
+      if (!inst.InBounds(cur) || !inst.InBounds(nxt)) return false;
+      if (inst.grid[cur.row][cur.col].type == CellType::kObstacle) return false;
+      if (ChebyshevDistance(cur, nxt) > 1) return false;
+    }
+  }
+
+  for (int t = 0; t < horizon_T; ++t) {
+    unordered_map<Coord, int, CoordHash> occ;
+    for (const auto &route : drones) {
+      if (!route.active) continue;
+      const Coord &cur = route.timeline[t].coord;
+      if (++occ[cur] > 1) return false;
+    }
+  }
+
+  return true;
+}
+
 string Solution::Summary(const Evaluation &evaluation) const {
   (void)evaluation;
   ostringstream oss;
@@ -309,21 +361,13 @@ Solution HillClimbingBestImprovement(const Instance &inst, Solution initial,
   Evaluation current_eval = current.Evaluate();
   const int horizon_T = current.drones.front().timeline.size() - 1;
 
-  // Identificar celdas urgentes para el movimiento de inserción
-  vector<Coord> urgent_cells;
-  for (const auto &kv : inst.urgency_map) {
-    if (kv.second > 0.0) {
-      urgent_cells.push_back(kv.first);
-    }
-  }
-
   for (int iter = 0; iter < max_iters; ++iter) {
     bool improved = false;
     Solution iteration_best_solution;
     Evaluation iteration_best_eval{};
     iteration_best_eval.cost = numeric_limits<double>::infinity();
 
-    // Movimiento 1: Cambio de posición básico (original)
+    // Movimiento 1: Cambio de posición en un tick (movimiento original)
     for (size_t drone_idx = 0; drone_idx < current.drones.size(); ++drone_idx) {
       const auto &route = current.drones[drone_idx];
       if (!route.active) continue;
@@ -353,12 +397,12 @@ Solution HillClimbingBestImprovement(const Instance &inst, Solution initial,
       if (!current.drones[d1].active) continue;
       for (size_t d2 = d1 + 1; d2 < current.drones.size(); ++d2) {
         if (!current.drones[d2].active) continue;
-        for (int t1 = 1; t1 < horizon_T - 2; t1 += 3) {
-          for (int t2 = 1; t2 < horizon_T - 2; t2 += 3) {
-            const int seg_len = min(3, horizon_T - max(t1, t2));
-            if (seg_len < 2) continue;
+        const int seg_len = max(3, horizon_T / 10);
+        for (int t1 = 1; t1 <= horizon_T - seg_len; t1 += seg_len) {
+          for (int t2 = 1; t2 <= horizon_T - seg_len; t2 += seg_len) {
             Solution neighbor = current;
-            if (SwapSegmentBetweenDrones(neighbor, inst, d1, d2, t1, t2, seg_len)) {
+            if (SwapSegmentBetweenDrones(neighbor, inst, d1, d2, t1, t1 + seg_len - 1,
+                                         t2, t2 + seg_len - 1)) {
               Evaluation eval = neighbor.Evaluate();
               if (eval.cost + 1e-6 < current_eval.cost &&
                   eval.cost + 1e-6 < iteration_best_eval.cost) {
@@ -372,40 +416,52 @@ Solution HillClimbingBestImprovement(const Instance &inst, Solution initial,
       }
     }
 
-    // Movimiento 3: Inserción de visita urgente
+    // Movimiento 3: Reversión de segmento
     for (size_t drone_idx = 0; drone_idx < current.drones.size(); ++drone_idx) {
       if (!current.drones[drone_idx].active) continue;
-      for (const auto &urgent : urgent_cells) {
-        for (int t = 5; t < horizon_T - 5; t += 5) {
-          Solution neighbor = current;
-          auto &neighbor_route = neighbor.drones[drone_idx];
-          if (InsertUrgentVisit(neighbor_route, inst, t, urgent)) {
-            Evaluation eval = neighbor.Evaluate();
-            if (eval.cost + 1e-6 < current_eval.cost &&
-                eval.cost + 1e-6 < iteration_best_eval.cost) {
-              improved = true;
-              iteration_best_eval = eval;
-              iteration_best_solution = move(neighbor);
-            }
+      const int seg_len = max(5, horizon_T / 8);
+      for (int t = 1; t <= horizon_T - seg_len; t += seg_len / 2) {
+        Solution neighbor = current;
+        auto &neighbor_route = neighbor.drones[drone_idx];
+        if (ReverseSegment(neighbor_route, inst, t, t + seg_len - 1)) {
+          Evaluation eval = neighbor.Evaluate();
+          if (eval.cost + 1e-6 < current_eval.cost &&
+              eval.cost + 1e-6 < iteration_best_eval.cost) {
+            improved = true;
+            iteration_best_eval = eval;
+            iteration_best_solution = move(neighbor);
           }
         }
       }
     }
 
-    // Movimiento 4: Reversión de segmento
-    for (size_t drone_idx = 0; drone_idx < current.drones.size(); ++drone_idx) {
-      if (!current.drones[drone_idx].active) continue;
-      for (int start = 1; start < horizon_T - 5; start += 3) {
-        for (int len = 3; len <= 8 && start + len < horizon_T; len += 2) {
-          Solution neighbor = current;
-          auto &neighbor_route = neighbor.drones[drone_idx];
-          if (ReverseSegment(neighbor_route, inst, start, start + len - 1)) {
-            Evaluation eval = neighbor.Evaluate();
-            if (eval.cost + 1e-6 < current_eval.cost &&
-                eval.cost + 1e-6 < iteration_best_eval.cost) {
-              improved = true;
-              iteration_best_eval = eval;
-              iteration_best_solution = move(neighbor);
+    // Movimiento 4: Inserción de visita urgente
+    if (!inst.urgency_map.empty()) {
+      vector<pair<Coord, double>> urgent_cells;
+      for (const auto &kv : inst.urgency_map) {
+        urgent_cells.push_back({kv.first, kv.second});
+      }
+      sort(urgent_cells.begin(), urgent_cells.end(),
+           [](const pair<Coord, double> &a, const pair<Coord, double> &b) {
+             return a.second > b.second;
+           });
+
+      const int top_urgent = min(5, static_cast<int>(urgent_cells.size()));
+      for (size_t drone_idx = 0; drone_idx < current.drones.size(); ++drone_idx) {
+        if (!current.drones[drone_idx].active) continue;
+        for (int i = 0; i < top_urgent; ++i) {
+          const Coord &urgent = urgent_cells[i].first;
+          for (int t = max(1, horizon_T / 4); t < horizon_T; t += horizon_T / 8) {
+            Solution neighbor = current;
+            auto &neighbor_route = neighbor.drones[drone_idx];
+            if (InsertUrgentVisit(neighbor_route, inst, t, urgent)) {
+              Evaluation eval = neighbor.Evaluate();
+              if (eval.cost + 1e-6 < current_eval.cost &&
+                  eval.cost + 1e-6 < iteration_best_eval.cost) {
+                improved = true;
+                iteration_best_eval = eval;
+                iteration_best_solution = move(neighbor);
+              }
             }
           }
         }
